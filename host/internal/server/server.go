@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +24,7 @@ type Config struct {
 	PingEvery   time.Duration
 	PongWait    time.Duration
 	MaxMessage  int64
+	TestServer  bool
 }
 
 func DefaultConfig() Config {
@@ -42,16 +44,20 @@ type Session = control.Session
 func NewSession(code string) *Session { return control.NewSession(code) }
 
 type Server struct {
-	cfg       Config
-	session   *Session
-	onCommand func(protocol.Command)
-	upgrader  websocket.Upgrader
-	mu        sync.Mutex
-	peers     map[*peer]struct{}
-	http      *http.Server
-	listener  net.Listener
-	moves     int
-	closed    bool
+	cfg        Config
+	session    *Session
+	onCommand  func(protocol.Command)
+	upgrader   websocket.Upgrader
+	mu         sync.Mutex
+	peers      map[*peer]struct{}
+	http       *http.Server
+	listener   net.Listener
+	moves      int
+	moveOutput interface {
+		io.Writer
+		Sync() error
+	}
+	closed bool
 }
 
 type peer struct {
@@ -91,10 +97,11 @@ func New(session *Session, cfg Config, onCommand func(protocol.Command)) *Server
 		onCommand = func(protocol.Command) {}
 	}
 	return &Server{
-		cfg:       cfg,
-		session:   session,
-		onCommand: onCommand,
-		peers:     map[*peer]struct{}{},
+		cfg:        cfg,
+		session:    session,
+		onCommand:  onCommand,
+		peers:      map[*peer]struct{}{},
+		moveOutput: os.Stdout,
 		upgrader: websocket.Upgrader{
 			EnableCompression: false,
 			HandshakeTimeout:  5 * time.Second,
@@ -275,13 +282,15 @@ func (s *Server) read(p *peer) {
 			if !protocol.MoveInRange(v.Dx, v.Dy) {
 				continue
 			}
-			s.mu.Lock()
-			s.moves++
-			count := s.moves
-			s.mu.Unlock()
-			if count%200 == 0 {
-				fmt.Printf("MOVES %d\n", count)
-				_ = os.Stdout.Sync()
+			if s.cfg.TestServer {
+				s.mu.Lock()
+				s.moves++
+				count := s.moves
+				s.mu.Unlock()
+				if count%200 == 0 {
+					fmt.Fprintf(s.moveOutput, "MOVES %d\n", count)
+					_ = s.moveOutput.Sync()
+				}
 			}
 			s.session.Dispatch(p.owner, func() { s.onCommand(v) })
 		case protocol.Scroll:
