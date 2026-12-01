@@ -75,6 +75,7 @@ func main() {
 
 	session := server.NewSession(code)
 	cfg := server.DefaultConfig()
+	cfg.TestServer = *serve
 	onCommand := func(command protocol.Command) {
 		if *serve {
 			data, err := protocol.EncodeCommand(command)
