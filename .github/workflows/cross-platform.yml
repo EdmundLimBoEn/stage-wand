@@ -40,11 +40,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - name: Install Go vulnerability scanner
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-      - name: Check Linux host vulnerabilities
-        working-directory: host
-        run: govulncheck ./...
       - name: Test and build Linux host
         working-directory: host
         run: |
@@ -60,6 +55,11 @@ jobs:
         run: GOOS=windows GOARCH=amd64 go build -o stagewand-host.exe ./cmd/stagewand-host
       - name: WebSocket smoke against Go host
         run: bun scripts/ws-smoke.ts --spawn-host
+      - name: Install Go vulnerability scanner
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+      - name: Check Linux host vulnerabilities
+        working-directory: host
+        run: govulncheck ./...
 
   host-windows:
     runs-on: windows-latest
@@ -69,11 +69,6 @@ jobs:
         with:
           go-version: "1.26.10"
           cache-dependency-path: host/go.sum
-      - name: Install Go vulnerability scanner
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-      - name: Check Windows host vulnerabilities
-        working-directory: host
-        run: govulncheck ./...
       - name: Vet Windows host
         working-directory: host
         run: go vet ./...
@@ -83,6 +78,11 @@ jobs:
       - name: Build Windows host
         working-directory: host
         run: go build -o stagewand-host.exe ./cmd/stagewand-host
+      - name: Install Go vulnerability scanner
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+      - name: Check Windows host vulnerabilities
+        working-directory: host
+        run: govulncheck ./...
 
   host-arch:
     name: host (Arch Linux)
