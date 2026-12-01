@@ -18,16 +18,18 @@ struct StageWandApp: App {
         let bluetooth = BluetoothServer(session: session) { Input.apply($0) }
         session.bluetooth = bluetooth
         bluetooth.start()
-        do {
-            session.port = try server.start()
-        } catch {
-            session.startupError = error.localizedDescription
-            print("Stage Wand server failed: \(error)")
-        }
         _session = StateObject(wrappedValue: session)
         appDelegate.session = session
         Task { @MainActor in
             session.monitorAccessibility()
+        }
+        Task { @MainActor in
+            do {
+                session.port = try await server.start()
+            } catch {
+                session.startupError = error.localizedDescription
+                print("Stage Wand server failed: \(error)")
+            }
         }
     }
 
