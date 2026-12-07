@@ -32,13 +32,39 @@ struct LocalSocketCheck {
     @MainActor
     static func main() async throws {
         let watchdog = Task {
-            try await Task.sleep(for: .seconds(18))
+            try await Task.sleep(for: .seconds(45))
             fatalError("Local socket check timed out")
         }
         defer { watchdog.cancel() }
         let session = Session()
         let server = Server(session: session) { _ in }
-        let port = try server.start()
+        let port = try await server.start()
+        precondition(port == 8787 && session.port == port, "First port must be preferred")
+        var occupied = [server]
+        for expected in UInt16(8788)...UInt16(8790) {
+            let fallbackSession = Session()
+            let fallback = Server(session: fallbackSession) { _ in }
+            let selected = try await fallback.start()
+            precondition(selected == expected && fallbackSession.port == selected, "Fallback ports must be tried in order")
+            occupied.append(fallback)
+        }
+        let blockedSession = Session()
+        let blocked = Server(session: blockedSession) { _ in }
+        var mainActorRan = false
+        Task { @MainActor in mainActorRan = true }
+        do {
+            _ = try await blocked.start()
+            fatalError("Listener unexpectedly started with all ports occupied")
+        } catch let error as NWError {
+            switch error {
+            case .posix(.EADDRINUSE), .posix(.ETIMEDOUT): break
+            default: fatalError("Unexpected listener startup error: \(error)")
+            }
+        }
+        precondition(mainActorRan, "Port readiness blocked the main actor")
+        precondition(blockedSession.port == 8787, "Failed startup changed the published port")
+        withExtendedLifetime(occupied) {}
+        print("Listener readiness checks passed: preferred port, ordered fallbacks, main actor progress, exhausted port error")
         let discovery = Discovery()
         let endpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
         let resolved: (URL?, NWInterface?) = await withCheckedContinuation { continuation in

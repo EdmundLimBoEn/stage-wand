@@ -38,7 +38,7 @@ struct LinkDeliveryCheck {
         let session = Session()
         let recorder = Recorder()
         let server = Server(session: session) { recorder.add($0) }
-        let port = try server.start()
+        let port = try await server.start()
         let defaults = UserDefaults.standard
         defaults.set(session.code, forKey: "pairingCode")
         defaults.set("127.0.0.1:\(port)", forKey: "manualHost")
