@@ -25,7 +25,7 @@ import Network
         self.onCommand = onCommand
     }
 
-    func start() throws -> UInt16 {
+    func start() async throws -> UInt16 {
         if let port = listener?.port { return port.rawValue }
         var lastError: Error = NWError.posix(.EADDRINUSE)
         for port in UInt16(8787)...UInt16(8790) {
@@ -40,10 +40,12 @@ import Network
             do {
                 let candidate = try NWListener(using: params, on: NWEndpoint.Port(rawValue: port)!)
                 candidate.service = NWListener.Service(name: Host.current().localizedName ?? "Mac", type: "_stagewand._tcp")
-                let ready = DispatchSemaphore(value: 0)
+                let (readiness, ready) = AsyncStream<Void>.makeStream()
                 candidate.stateUpdateHandler = { state in
                     switch state {
-                    case .ready, .failed: ready.signal()
+                    case .ready, .failed:
+                        ready.yield(())
+                        ready.finish()
                     default: break
                     }
                 }
@@ -51,9 +53,11 @@ import Network
                     Task { @MainActor in self?.accept(connection) }
                 }
                 candidate.start(queue: queue)
-                // Readiness must be known before returning the selected fallback port.
-                let result = ready.wait(timeout: .now() + 2)
-                if result == .success, case .ready = candidate.state {
+                queue.asyncAfter(deadline: .now() + 2) { ready.finish() }
+                var events = readiness.makeAsyncIterator()
+                let result = await events.next()
+                candidate.stateUpdateHandler = nil
+                if result != nil, case .ready = candidate.state {
                     listener = candidate
                     session.port = port
                     return port

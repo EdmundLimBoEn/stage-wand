@@ -9,9 +9,11 @@ import SwiftUI
                 print("COMMAND " + String(data: (try? JSONEncoder().encode(command)) ?? Data(), encoding: .utf8)!)
                 fflush(stdout)
             }
-            do { let port = try server.start(); print("PORT \(port)"); fflush(stdout) }
-            catch { print("Server failed: \(error)"); exit(1) }
-            withExtendedLifetime(server) { RunLoop.main.run() }; return
+            Task { @MainActor in
+                do { let port = try await server.start(); print("PORT \(port)"); fflush(stdout) }
+                catch { print("Server failed: \(error)"); exit(1) }
+            }
+            withExtendedLifetime(server) { dispatchMain() }; return
         }
         StageWandApp.main()
     }
